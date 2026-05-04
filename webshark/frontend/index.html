@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WebShark</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="scene">
+        <div class="scene-grid"></div>
+        <div class="orb orb-a"></div>
+        <div class="orb orb-b"></div>
+        <div class="orb orb-c"></div>
+    </div>
+
+    <header class="topbar">
+        <div class="brand-block">
+            <div class="brand-mark">
+                <span></span>
+                <span></span>
+                <span></span>
+            </div>
+            <div>
+                <p class="eyebrow">REAL-TIME NETWORK TELEMETRY</p>
+                <h1>WebShark</h1>
+            </div>
+        </div>
+        <div class="topbar-actions">
+            <div class="connection-pill" id="connectionState">Disconnected</div>
+            <div class="capture-pill" id="captureState">Idle</div>
+        </div>
+    </header>
+
+    <main class="page">
+        <section class="hero card tilt-card">
+            <div class="hero-copy">
+                <p class="eyebrow">Browser-first packet intelligence</p>
+                <h2>Live capture, protocol insight, and exportable evidence in one surface.</h2>
+                <p class="hero-text">
+                    Stream packets directly from TShark, inspect sessions in real time, and archive clean reports without leaving the browser.
+                </p>
+                <div class="hero-strip">
+                    <div class="hero-stat">
+                        <span>Interface</span>
+                        <strong id="heroInterface">Awaiting selection</strong>
+                    </div>
+                    <div class="hero-stat">
+                        <span>Session</span>
+                        <strong id="heroSession">No active session</strong>
+                    </div>
+                    <div class="hero-stat">
+                        <span>Packets</span>
+                        <strong id="heroPackets">0</strong>
+                    </div>
+                </div>
+            </div>
+            <div class="hero-visual">
+                <div class="radar-shell">
+                    <div class="radar-ring"></div>
+                    <div class="radar-ring ring-mid"></div>
+                    <div class="radar-ring ring-inner"></div>
+                    <div class="radar-sweep"></div>
+                    <div class="radar-core"></div>
+                    <div class="radar-node node-a"></div>
+                    <div class="radar-node node-b"></div>
+                    <div class="radar-node node-c"></div>
+                </div>
+            </div>
+        </section>
+
+        <section class="controls-grid">
+            <div class="card">
+                <div class="section-head">
+                    <h3>Capture Control</h3>
+                    <span class="section-tag">Live engine</span>
+                </div>
+                <div class="form-grid">
+                    <label>
+                        <span>Network Interface</span>
+                        <select id="interfaceSelect"></select>
+                    </label>
+                    <label>
+                        <span>Session Name</span>
+                        <input id="sessionName" type="text" placeholder="Capture Session">
+                    </label>
+                    <label class="wide">
+                        <span>Capture Filter</span>
+                        <input id="captureFilter" type="text" placeholder="tcp, udp, port 53, host 192.168.1.1">
+                    </label>
+                </div>
+                <div class="button-row">
+                    <button class="btn btn-primary" id="startBtn">Start Capture</button>
+                    <button class="btn btn-danger" id="stopBtn" disabled>Stop Capture</button>
+                    <button class="btn btn-secondary" id="pauseBtn" disabled>Pause View</button>
+                    <button class="btn btn-ghost" id="clearBtn">Clear Table</button>
+                </div>
+            </div>
+
+            <div class="card tilt-card">
+                <div class="section-head">
+                    <h3>Display Lens</h3>
+                    <span class="section-tag">Client filtering</span>
+                </div>
+                <div class="form-grid compact">
+                    <label>
+                        <span>Display Filter</span>
+                        <input id="displayFilter" type="text" placeholder="dns, tls, arp, 192.168.1.1">
+                    </label>
+                    <label>
+                        <span>Search</span>
+                        <input id="searchInput" type="text" placeholder="google, tcp, 443">
+                    </label>
+                </div>
+                <div class="button-row">
+                    <button class="btn btn-secondary" id="applyFilterBtn">Apply Filter</button>
+                    <button class="btn btn-ghost" id="clearFilterBtn">Clear Filter</button>
+                </div>
+                <p class="hint">Frontend rendering is capped to the latest 1000 matching packets to keep the live view responsive.</p>
+            </div>
+        </section>
+
+        <section class="stats-grid" id="statsGrid">
+            <div class="stat-card"><span>Total</span><strong id="stat-total">0</strong></div>
+            <div class="stat-card tcp"><span>TCP</span><strong id="stat-tcp">0</strong></div>
+            <div class="stat-card udp"><span>UDP</span><strong id="stat-udp">0</strong></div>
+            <div class="stat-card dns"><span>DNS</span><strong id="stat-dns">0</strong></div>
+            <div class="stat-card http"><span>HTTP</span><strong id="stat-http">0</strong></div>
+            <div class="stat-card tls"><span>TLS</span><strong id="stat-tls">0</strong></div>
+            <div class="stat-card arp"><span>ARP</span><strong id="stat-arp">0</strong></div>
+            <div class="stat-card icmp"><span>ICMP</span><strong id="stat-icmp">0</strong></div>
+            <div class="stat-card other"><span>Other</span><strong id="stat-other">0</strong></div>
+        </section>
+
+        <section class="workspace-grid">
+            <div class="card table-card">
+                <div class="section-head">
+                    <h3>Packet Stream</h3>
+                    <span class="section-tag" id="tableStatus">Listening</span>
+                </div>
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>No.</th>
+                                <th>Time</th>
+                                <th>Source</th>
+                                <th>Destination</th>
+                                <th>Protocol</th>
+                                <th>Length</th>
+                                <th>Info</th>
+                            </tr>
+                        </thead>
+                        <tbody id="packetTableBody">
+                            <tr class="empty-row">
+                                <td colspan="7">No packets yet. Start a capture to populate the live stream.</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="side-stack">
+                <div class="card detail-card tilt-card">
+                    <div class="section-head">
+                        <h3>Packet Details</h3>
+                        <span class="section-tag">Inspector</span>
+                    </div>
+                    <div id="packetDetails" class="detail-grid">
+                        <div class="detail-empty">Select a packet row to inspect its fields.</div>
+                    </div>
+                </div>
+
+                <div class="card summary-card">
+                    <div class="section-head">
+                        <h3>Capture Summary</h3>
+                        <span class="section-tag">Post-analysis</span>
+                    </div>
+                    <div id="summaryPanel" class="summary-panel">
+                        <div class="detail-empty">Summary appears live during capture and expands after stop.</div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section class="card actions-card">
+            <div class="section-head">
+                <h3>Exports & Session Decision</h3>
+                <span class="section-tag">Artifacts</span>
+            </div>
+            <div class="button-row wrap">
+                <button class="btn btn-secondary" id="exportPdfBtn" disabled>Export PDF</button>
+                <button class="btn btn-secondary" id="exportCsvBtn" disabled>Export CSV</button>
+                <button class="btn btn-secondary" id="downloadPcapBtn" disabled>Download PCAPNG</button>
+                <button class="btn btn-primary" id="saveSessionBtn" disabled>Save Session</button>
+                <button class="btn btn-danger" id="discardSessionBtn" disabled>Discard Session</button>
+            </div>
+        </section>
+
+        <section class="card">
+            <div class="section-head">
+                <h3>Session History</h3>
+                <span class="section-tag">SQLite archive</span>
+            </div>
+            <div id="sessionHistory" class="session-history">
+                <div class="detail-empty">Saved sessions will appear here.</div>
+            </div>
+        </section>
+    </main>
+
+    <div id="toastStack" class="toast-stack"></div>
+
+    <script src="/static/app.js"></script>
+</body>
+</html>

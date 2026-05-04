@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Environment files
+.env
+
+# Generated sessions/reports
+webshark/backend/sessions/
+
+# OS/editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
