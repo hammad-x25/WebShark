@@ -3,13 +3,25 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+
+from backend.input_validation import validate_capture_filter, validate_session_name
 
 
 class StartCaptureRequest(BaseModel):
     interface_id: str = Field(..., min_length=1)
     capture_filter: str = ""
     session_name: str = "Capture Session"
+
+    @field_validator("capture_filter")
+    @classmethod
+    def _validate_capture_filter(cls, value: str) -> str:
+        return validate_capture_filter(value)
+
+    @field_validator("session_name")
+    @classmethod
+    def _validate_session_name(cls, value: str) -> str:
+        return validate_session_name(value)
 
 
 class InterfaceInfo(BaseModel):

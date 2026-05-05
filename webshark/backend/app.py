@@ -4,7 +4,7 @@ import asyncio
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -93,6 +93,27 @@ async def stop_capture() -> dict[str, object]:
         return capture_manager.stop_capture()
     except CaptureError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/capture/import")
+async def import_capture(
+    file: UploadFile = File(...),
+    session_name: str = Form(""),
+) -> dict[str, object]:
+    if not file.filename:
+        raise HTTPException(status_code=400, detail="Select a CSV or JSON file to import")
+
+    try:
+        content = await file.read()
+        return capture_manager.import_packets(
+            filename=file.filename,
+            content=content,
+            session_name=session_name,
+        )
+    except CaptureError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    finally:
+        await file.close()
 
 
 @app.get("/capture/status")

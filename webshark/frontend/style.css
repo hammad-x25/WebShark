@@ -416,6 +416,18 @@ select:focus {
     transform: translateY(-1px);
 }
 
+input.invalid,
+select.invalid {
+    border-color: rgba(255, 111, 145, 0.72);
+    box-shadow: 0 0 0 4px rgba(255, 111, 145, 0.12);
+}
+
+.input-feedback {
+    min-height: 1.1rem;
+    font-size: 0.78rem;
+    color: var(--danger);
+}
+
 .button-row {
     display: flex;
     gap: 12px;

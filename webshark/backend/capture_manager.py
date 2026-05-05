@@ -12,11 +12,19 @@ from pathlib import Path
 from uuid import uuid4
 
 from backend import database
-from backend.config import SUMMARY_BROADCAST_INTERVAL, TSHARK_PATH
+from backend.config import MAX_IMPORT_FILE_SIZE, SUMMARY_BROADCAST_INTERVAL, TSHARK_PATH
 from backend.export_csv import export_packets_csv
 from backend.export_pdf import export_pdf_report
+from backend.input_validation import validate_session_name
 from backend.models import InterfaceInfo, PacketRecord, SessionMetadata
-from backend.packet_parser import build_fields_args, parse_packet_line
+from backend.packet_parser import (
+    build_fields_args,
+    parse_packet_line,
+    parse_packets_csv,
+    parse_packets_json,
+    parse_saved_packets_csv,
+    serialize_packets,
+)
 from backend.summary import SummaryTracker
 
 
@@ -42,6 +50,7 @@ class CaptureSessionState:
     pdf_path: Path
     summary_path: Path
     started_at: datetime
+    origin: str = "live"
     packets: list[PacketRecord] = field(default_factory=list)
     summary_tracker: SummaryTracker = field(default_factory=SummaryTracker)
     process: subprocess.Popen[str] | None = None
@@ -139,7 +148,7 @@ class CaptureManager:
                 interface_id=interface_id,
                 interface_name=interface["name"],
                 capture_filter=capture_filter.strip(),
-                session_name=session_name.strip() or "Capture Session",
+                session_name=validate_session_name(session_name),
             )
 
             command = [str(TSHARK_PATH), "-i", interface_id]
@@ -204,12 +213,7 @@ class CaptureManager:
 
         self._terminate_process(state)
         state.stopped_at = datetime.now()
-
-        summary = state.summary_tracker.snapshot(state.started_at, state.stopped_at)
-        export_packets_csv(state.packets, state.csv_path)
-        state.summary_path.write_text(json.dumps(summary, indent=2), encoding="utf-8")
-        export_pdf_report(state.metadata(), summary, state.packets, state.pdf_path)
-        self._completed[state.session_id] = state
+        summary = self._finalize_completed_state(state)
 
         self._broadcast_from_thread(
             {
@@ -229,6 +233,51 @@ class CaptureManager:
             "message": "Capture stopped successfully",
             "session": state.metadata().to_dict(),
             "summary": summary,
+        }
+
+    def import_packets(
+        self,
+        *,
+        filename: str,
+        content: bytes,
+        session_name: str,
+    ) -> dict[str, object]:
+        with self._lock:
+            if self._active and self._active.process and self._active.process.poll() is None:
+                raise CaptureError("Stop the active capture before importing a file")
+
+        if len(content) > MAX_IMPORT_FILE_SIZE:
+            raise CaptureError(f"Imported file must be smaller than {MAX_IMPORT_FILE_SIZE // (1024 * 1024)} MB")
+
+        suffix = Path(filename).suffix.lower()
+        if suffix == ".csv":
+            packets = parse_packets_csv(content)
+            interface_name = "Imported CSV"
+        elif suffix == ".json":
+            packets = parse_packets_json(content)
+            interface_name = "Imported JSON"
+        else:
+            raise CaptureError("Only CSV and JSON packet imports are supported")
+
+        state = self._build_session_state(
+            interface_id="import",
+            interface_name=interface_name,
+            capture_filter="",
+            session_name=validate_session_name(session_name),
+        )
+        state.origin = "import"
+        state.stopped_at = datetime.now()
+        state.packets = packets
+
+        for packet in packets:
+            state.summary_tracker.update(packet)
+
+        summary = self._finalize_completed_state(state)
+        return {
+            "message": f"Imported {len(packets)} packets from {filename}",
+            "session": state.metadata().to_dict(),
+            "summary": summary,
+            "packets": serialize_packets(state.packets),
         }
 
     def save_session(self, session_id: str) -> dict[str, object]:
@@ -295,6 +344,7 @@ class CaptureManager:
             summary = self._load_summary(state.summary_path)
             payload = state.metadata().to_dict()
             payload["summary"] = summary
+            payload["packets"] = serialize_packets(state.packets)
             return payload
 
         saved = database.get_session(session_id)
@@ -302,6 +352,7 @@ class CaptureManager:
             return None
         summary_path = saved.get("summary_path")
         saved["summary"] = self._load_summary(Path(summary_path)) if summary_path else None
+        saved["packets"] = self._load_saved_packets(saved)
         return saved
 
     def list_saved_sessions(self) -> list[dict[str, object]]:
@@ -357,6 +408,15 @@ class CaptureManager:
             summary_path=directory / "summary.json",
             started_at=datetime.now(),
         )
+
+    def _finalize_completed_state(self, state: CaptureSessionState) -> dict[str, object]:
+        summary = state.summary_tracker.snapshot(state.started_at, state.stopped_at)
+        export_packets_csv(state.packets, state.csv_path)
+        state.summary_path.write_text(json.dumps(summary, indent=2), encoding="utf-8")
+        self._write_packets_json(state)
+        export_pdf_report(state.metadata(), summary, state.packets, state.pdf_path)
+        self._completed[state.session_id] = state
+        return summary
 
     def _stdout_reader(self, state: CaptureSessionState) -> None:
         process = state.process
@@ -431,6 +491,27 @@ class CaptureManager:
         if not path.exists():
             return None
         return json.loads(path.read_text(encoding="utf-8"))
+
+    def _load_saved_packets(self, saved: dict[str, object]) -> list[dict[str, object]]:
+        packets_path = self._packets_json_path_from_saved(saved)
+        if packets_path.exists():
+            return json.loads(packets_path.read_text(encoding="utf-8"))
+
+        csv_path = saved.get("csv_path")
+        if csv_path and Path(str(csv_path)).exists():
+            return parse_saved_packets_csv(str(csv_path))
+        return []
+
+    def _packets_json_path_from_saved(self, saved: dict[str, object]) -> Path:
+        for key in ("summary_path", "csv_path", "pdf_path", "pcapng_path"):
+            value = saved.get(key)
+            if value:
+                return Path(str(value)).parent / "packets.json"
+        return Path("__missing_packets_json__")
+
+    def _write_packets_json(self, state: CaptureSessionState) -> None:
+        packets_path = state.directory / "packets.json"
+        packets_path.write_text(json.dumps(serialize_packets(state.packets), indent=2), encoding="utf-8")
 
     def _broadcast_from_thread(self, payload: dict[str, object]) -> None:
         if self._loop is None:

@@ -90,10 +90,17 @@
                     <label class="wide">
                         <span>Capture Filter</span>
                         <input id="captureFilter" type="text" placeholder="tcp, udp, port 53, host 192.168.1.1">
+                        <small class="input-feedback" id="captureFilterError" aria-live="polite"></small>
+                    </label>
+                    <label class="wide">
+                        <span>Import CSV / JSON</span>
+                        <input id="importFile" type="file" accept=".csv,.json,text/csv,application/json">
+                        <small class="input-feedback" id="importFileError" aria-live="polite"></small>
                     </label>
                 </div>
                 <div class="button-row">
                     <button class="btn btn-primary" id="startBtn">Start Capture</button>
+                    <button class="btn btn-secondary" id="importBtn">Import File</button>
                     <button class="btn btn-danger" id="stopBtn" disabled>Stop Capture</button>
                     <button class="btn btn-secondary" id="pauseBtn" disabled>Pause View</button>
                     <button class="btn btn-ghost" id="clearBtn">Clear Table</button>
@@ -109,6 +116,7 @@
                     <label>
                         <span>Display Filter</span>
                         <input id="displayFilter" type="text" placeholder="dns, tls, arp, 192.168.1.1">
+                        <small class="input-feedback" id="displayFilterError" aria-live="polite"></small>
                     </label>
                     <label>
                         <span>Search</span>
@@ -119,7 +127,7 @@
                     <button class="btn btn-secondary" id="applyFilterBtn">Apply Filter</button>
                     <button class="btn btn-ghost" id="clearFilterBtn">Clear Filter</button>
                 </div>
-                <p class="hint">Frontend rendering is capped to the latest 1000 matching packets to keep the live view responsive.</p>
+                <p class="hint">Frontend rendering is capped to the latest 1000 matching packets to keep the live view responsive. Imported sessions load into the same table and stats panel.</p>
             </div>
         </section>
 
